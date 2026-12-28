@@ -1,5 +1,13 @@
 # Real-Time Facial Age Estimation
 
+![Mobile camera controls before starting a session](preview.webp)
+
+## Camera controls and interpretation
+
+Open the site over HTTPS or localhost and choose Start camera. Model loading and camera permission begin on request. Stop camera releases the video tracks and clears tracking history. Hidden tabs skip inference, but the camera can stay active until stopped.
+
+The percentage reflects face detection confidence. It is unrelated to accuracy of the estimated age or gender. Each track can accept only one detection per frame. Check two people side by side and test stopping during an inference cycle. Never use the result for identity checks or age restrictions.
+
 A browser-based computer-vision experiment that detects faces and estimates age and gender locally using face-api.js.
 
 ## Highlights

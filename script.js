@@ -11,14 +11,55 @@ const MODEL_URL = './models';
 let detectionTimer = null;
 let activeStream = null;
 
-Promise.all([
-    faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL), // Higher accuracy than TinyFace
-    faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-    faceapi.nets.ageGenderNet.loadFromUri(MODEL_URL)
-]).then(startVideo).catch(err => {
-    console.error("AI Model Loading Error:", err);
-    alert(`Could not load AI models.\n\nError: ${err.message}\n\nPlease check the browser console (F12) for details.\nEnsure 'models' folder has .shard and .json files.`);
-});
+const toggle = document.getElementById('camera-control');
+const statusLine = document.getElementById('camera-status');
+let models;
+let busy = false;
+let generation = 0;
+loading.classList.add('hidden');
+
+function stopCamera() {
+    generation++;
+    clearInterval(detectionTimer);
+    activeStream?.getTracks().forEach(track => track.stop());
+    activeStream = null;
+    video.srcObject = null;
+    video.parentElement.classList.remove('active');
+    tracker.faces = [];
+    document.querySelector('.video-container canvas')?.remove();
+    toggle.textContent = 'Start camera';
+    statusLine.textContent = 'Camera off';
+}
+
+toggle.onclick = async () => {
+    if (activeStream) return stopCamera();
+    toggle.disabled = true;
+    const session = ++generation;
+    try {
+        statusLine.textContent = 'Loading models…';
+        models ??= Promise.all([faceapi.nets.ssdMobilenetv1, faceapi.nets.faceLandmark68Net,
+            faceapi.nets.ageGenderNet].map(net => net.loadFromUri(MODEL_URL)));
+        await models.catch(error => { models = null; throw error; });
+        if (session !== generation) return;
+        statusLine.textContent = 'Waiting for permission…';
+        const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 1280}, height: {ideal: 720}}});
+        if (session !== generation) {
+            stream.getTracks().forEach(track => track.stop());
+            return;
+        }
+        activeStream = stream;
+        stream.getVideoTracks()[0].onended = stopCamera;
+        video.parentElement.classList.add('active');
+        video.srcObject = stream;
+        toggle.textContent = 'Stop camera';
+        statusLine.textContent = 'Estimate only · % = face detection score';
+    } catch {
+        statusLine.textContent = 'Check model files, HTTPS and camera permission. Try again.';
+    } finally {
+        toggle.disabled = false;
+    }
+};
+window.addEventListener('pagehide', stopCamera);
 
 // Helper for Median
 function getMedian(values) {
@@ -55,6 +96,7 @@ class FaceTracker {
             let minDist = Infinity;
 
             this.faces.forEach(face => {
+                if (face.matched || now - face.lastSeen >= this.maxLostTime) return;
                 const fCenter = { x: face.box.x + face.box.width / 2, y: face.box.y + face.box.height / 2 };
                 const dist = Math.sqrt(Math.pow(center.x - fCenter.x, 2) + Math.pow(center.y - fCenter.y, 2));
 
@@ -130,35 +172,10 @@ class FaceTracker {
 
 const tracker = new FaceTracker();
 
-function startVideo() {
-    // Prefer HD resolution (1280x720) for better detection details
-    const constraints = {
-        video: {
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-            facingMode: "user"
-        }
-    };
-
-    navigator.mediaDevices.getUserMedia(constraints)
-        .then(stream => {
-            activeStream = stream;
-            video.srcObject = stream;
-            if (loading) loading.classList.add('hidden');
-        })
-        .catch(err => {
-            console.warn("HD Video failed, falling back to default.", err);
-            navigator.mediaDevices.getUserMedia({ video: {} })
-                .then(stream => {
-                    activeStream = stream;
-                    video.srcObject = stream;
-                    if (loading) loading.classList.add('hidden');
-                })
-                .catch(e => console.error("Camera access denied:", e));
-        });
-}
-
 video.addEventListener('play', () => {
+    if (!activeStream) return;
+    const session = generation;
+    document.querySelector('.video-container canvas')?.remove();
     const canvas = faceapi.createCanvasFromMedia(video);
     document.querySelector('.video-container').append(canvas);
 
@@ -167,6 +184,8 @@ video.addEventListener('play', () => {
 
     if (detectionTimer) clearInterval(detectionTimer);
     detectionTimer = setInterval(async () => {
+        if (document.hidden || busy || !activeStream) return;
+        busy = true;
         // High confidence threshold to avoid false positives (ghost faces)
         // With smoothing, we can afford to miss a frame or two if confidence is low
         let detections;
@@ -177,8 +196,18 @@ video.addEventListener('play', () => {
         } catch (error) {
             console.warn('Face detection cycle failed:', error);
             return;
+        } finally {
+            busy = false;
         }
+        if (session !== generation || !canvas.isConnected) return;
 
+        if (!video.clientWidth || !video.clientHeight) return;
+        if (video.clientWidth !== displaySize.width || video.clientHeight !== displaySize.height) {
+            displaySize.width = video.clientWidth;
+            displaySize.height = video.clientHeight;
+            faceapi.matchDimensions(canvas, displaySize);
+            tracker.faces = [];
+        }
         const resizedDetections = faceapi.resizeResults(detections, displaySize);
 
         // Update Tracker Logic
@@ -215,6 +244,7 @@ video.addEventListener('play', () => {
             const textHeight = 24;
 
             ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.beginPath();
             ctx.roundRect
                 ? ctx.roundRect(mirroredX, box.y - textHeight - 10, textWidth + 20, textHeight + 6, 5)
                 : ctx.fillRect(mirroredX, box.y - textHeight - 10, textWidth + 20, textHeight + 6);

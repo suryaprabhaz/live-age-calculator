@@ -16,8 +16,11 @@
     <div class="app-container">
         <!-- Floating Header -->
         <header class="glass-header">
-            <h1>Live AI Age Estimation</h1>
-            <p>Face Detection & Age Prediction</p>
+            <small>Local vision lab / 01</small>
+            <h1>Live age estimate</h1>
+            <p>See a model’s estimate in real time. Your camera frames stay in this browser. Results can be inaccurate.</p>
+            <button id="camera-control">Start camera</button>
+            <p id="camera-status" role="status">Camera off · Estimates only</p>
         </header>
 
         <!-- Video & Canvas Container -->
@@ -33,7 +36,7 @@
         </footer>
 
         <!-- Loading Indicator -->
-        <div id="loading" class="loading-overlay">
+        <div id="loading" class="loading-overlay hidden">
             <div class="spinner"></div>
             <p>Loading AI Models...</p>
         </div>
