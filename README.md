@@ -1,5 +1,7 @@
 # Real-Time Facial Age Estimation
 
+![Mobile camera controls before starting a session](preview.webp)
+
 ## Camera controls and interpretation
 
 Open the site over HTTPS or localhost and choose Start camera. Model loading and camera permission begin on request. Stop camera releases the video tracks and clears tracking history. Hidden tabs skip inference, but the camera can stay active until stopped.

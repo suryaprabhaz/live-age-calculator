@@ -24,6 +24,7 @@ function stopCamera() {
     activeStream?.getTracks().forEach(track => track.stop());
     activeStream = null;
     video.srcObject = null;
+    video.parentElement.classList.remove('active');
     tracker.faces = [];
     document.querySelector('.video-container canvas')?.remove();
     toggle.textContent = 'Start camera';
@@ -48,6 +49,7 @@ toggle.onclick = async () => {
         }
         activeStream = stream;
         stream.getVideoTracks()[0].onended = stopCamera;
+        video.parentElement.classList.add('active');
         video.srcObject = stream;
         toggle.textContent = 'Stop camera';
         statusLine.textContent = 'Estimate only · % = face detection score';
@@ -199,6 +201,13 @@ video.addEventListener('play', () => {
         }
         if (session !== generation || !canvas.isConnected) return;
 
+        if (!video.clientWidth || !video.clientHeight) return;
+        if (video.clientWidth !== displaySize.width || video.clientHeight !== displaySize.height) {
+            displaySize.width = video.clientWidth;
+            displaySize.height = video.clientHeight;
+            faceapi.matchDimensions(canvas, displaySize);
+            tracker.faces = [];
+        }
         const resizedDetections = faceapi.resizeResults(detections, displaySize);
 
         // Update Tracker Logic
